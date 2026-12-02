@@ -1,389 +1,327 @@
 import Mathlib
+import PEqualNP.Defs
 
-namespace PEqualNP.Outside.L_lib_7372_aux
+namespace PEqualNP.Outside.L_lib_7372
 
 open Matrix Polynomial
 
-noncomputable def constMat {R : Type*} [CommRing R] {i j : Type*}
-    (A : Matrix i j R) : Matrix i j (Polynomial R) := A.map (fun x => C x)
+theorem waScaled {B : Type} [CommRing B] (m k : ℕ) (U : Matrix (Fin m) (Fin k) B)
+    (V : Matrix (Fin k) (Fin m) B) (c : B) :
+    det (c • (1 : Matrix (Fin m) (Fin m) B) + U * V) * c ^ k =
+      c ^ m * det (c • (1 : Matrix (Fin k) (Fin k) B) + V * U) := by
+  have h1 : fromBlocks (c • (1 : Matrix (Fin m) (Fin m) B)) (-U) V 1 *
+      fromBlocks 1 0 0 (c • (1 : Matrix (Fin k) (Fin k) B)) =
+      fromBlocks (c • (1 : Matrix (Fin m) (Fin m) B)) 0 0 1 *
+      fromBlocks 1 (-U) V (c • (1 : Matrix (Fin k) (Fin k) B)) := by
+    simp only [fromBlocks_multiply]
+    congr 1 <;> simp [Matrix.mul_smul, Matrix.smul_mul]
+  have h2 := congrArg det h1
+  rw [det_mul, det_mul] at h2
+  simp only [det_fromBlocks_one₂₂, det_fromBlocks_one₁₁, det_fromBlocks_zero₂₁, Matrix.mul_zero,
+    sub_zero, det_one, det_smul, Fintype.card_fin, mul_one, one_mul] at h2
+  simpa [sub_neg_eq_add, Matrix.neg_mul, Matrix.mul_neg] using h2
 
-noncomputable def perturb {R : Type*} [CommRing R] {m : ℕ}
-    (e : Fin m → Fin m → Prop) [DecidableRel e] : Matrix (Fin m) (Fin m) (Polynomial R) :=
-  Matrix.of fun i j => if e i j then X else 0
+theorem blockId {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R)
+    (E : Matrix (Fin m) (Fin m) (Polynomial R)) :
+    det (fromBlocks (M.map C) (S.map C) E (Mᵀ.map C)) *
+        (C (det M) ^ (m - 1) * C (det M) ^ m * C (det M) ^ (m - 1)) =
+      C (det M) ^ m * det (C (det M * det M) • (1 : Matrix (Fin m) (Fin m) (Polynomial R)) -
+        E * (adjugate M * S * (adjugate M)ᵀ).map C) := by
+  set Mc : Matrix (Fin m) (Fin m) (Polynomial R) := M.map C with hMc
+  set Sc : Matrix (Fin m) (Fin m) (Polynomial R) := S.map C with hSc
+  set A : Matrix (Fin m) (Fin m) (Polynomial R) := (adjugate M).map C with hA
+  set p : Polynomial R := C (det M) with hp
+  have hdetMc : det Mc = p := by rw [hMc, hp]; exact (RingHom.map_det C M).symm
+  have hAadj : A = adjugate Mc := by rw [hA, hMc]; exact (RingHom.map_adjugate C M)
+  have hMA : Mc * A = p • 1 := by rw [hAadj, mul_adjugate, hdetMc]
+  have hAM : A * Mc = p • 1 := by rw [hAadj, adjugate_mul, hdetMc]
+  have hdetA : det A = p ^ (m - 1) := by rw [hAadj, det_adjugate, hdetMc, Fintype.card_fin]
+  have hMT : Mᵀ.map C = Mcᵀ := by rw [hMc, transpose_map]
+  rw [hMT]
+  set N := fromBlocks Mc Sc E Mcᵀ
+  set Q : Matrix (Fin m ⊕ Fin m) (Fin m ⊕ Fin m) (Polynomial R) := fromBlocks A (-(A * Sc)) 0 (p • 1)
+  set BR := p • Mcᵀ - E * A * Sc
+  have hNQ : N * Q = fromBlocks (p • 1) 0 (E * A) BR := by
+    simp only [N, Q, BR, fromBlocks_multiply, Matrix.mul_zero, add_zero, Matrix.mul_neg,
+      ← Matrix.mul_assoc, hMA, Matrix.mul_smul, Matrix.mul_one, Matrix.smul_mul, Matrix.one_mul]
+    congr 1
+    · simp
+    · abel
+  have hQ : det Q = p ^ (m - 1) * p ^ m := by
+    rw [det_fromBlocks_zero₂₁, hdetA, det_smul, det_one, Fintype.card_fin, mul_one]
+  have hNQd : det N * det Q = p ^ m * det BR := by
+    rw [← det_mul, hNQ, det_fromBlocks_zero₁₂, det_smul, det_one, Fintype.card_fin, mul_one]
+  have hBR : BR * Aᵀ = C (det M * det M) • 1 - E * (adjugate M * S * (adjugate M)ᵀ).map C := by
+    have h1 : Mcᵀ * Aᵀ = p • 1 := by rw [← transpose_mul, hAM, transpose_smul, transpose_one]
+    have h2 : (adjugate M * S * (adjugate M)ᵀ).map C = A * Sc * Aᵀ := by
+      rw [hA, hSc, ← transpose_map, Matrix.map_mul, Matrix.map_mul]
+    rw [h2]
+    simp only [BR, Matrix.sub_mul, Matrix.smul_mul, h1, Matrix.mul_assoc, smul_smul, hp, C_mul]
+  have hdetAT : det Aᵀ = p ^ (m - 1) := by rw [det_transpose, hdetA]
+  calc det N * (p ^ (m - 1) * p ^ m * p ^ (m - 1)) = (det N * det Q) * det Aᵀ := by
+        rw [hQ, hdetAT]; ring
+    _ = p ^ m * (det BR * det Aᵀ) := by rw [hNQd]; ring
+    _ = _ := by rw [← det_mul, hBR]
 
-noncomputable def blockPoly {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (e : Fin m → Fin m → Prop) [DecidableRel e] :
-    Polynomial R := det (fromBlocks (constMat M) (constMat S) (perturb e) (constMat Mᵀ))
 
-noncomputable def entries {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) : Matrix (Fin m) (Fin m) R :=
-  M.adjugate * S * M.adjugateᵀ
+/-- the rank-one block matrix determinant, in a domain with nonzero determinant -/
+theorem d1Dom {R : Type} [CommRing R] [IsDomain R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R)
+    (a : Fin m) (hM : det M ≠ 0) :
+    det (fromBlocks (M.map C) (S.map C)
+      (Matrix.of (fun (i j : Fin m) => if i = a ∧ j = a then (X : Polynomial R) else 0))
+      (Mᵀ.map C)) =
+      C (det M * det M) - C ((adjugate M * S * (adjugate M)ᵀ) a a) * X := by
+  set Z := adjugate M * S * (adjugate M)ᵀ with hZ
+  set E1 : Matrix (Fin m) (Fin m) (Polynomial R) :=
+    Matrix.of (fun (i j : Fin m) => if i = a ∧ j = a then (X : Polynomial R) else 0)
+  set c : Polynomial R := C (det M * det M)
+  let U : Matrix (Fin m) (Fin 1) (Polynomial R) := Matrix.of fun i _ => if i = a then -X else 0
+  let V : Matrix (Fin 1) (Fin m) (Polynomial R) := Matrix.of fun _ j => C (Z a j)
+  have hUV : c • (1 : Matrix (Fin m) (Fin m) (Polynomial R)) - E1 * Z.map C =
+      c • 1 + U * V := by
+    refine Matrix.ext fun i j => ?_
+    simp only [E1, U, V, Matrix.sub_apply, Matrix.add_apply, Matrix.mul_apply, Matrix.of_apply,
+      Matrix.map_apply, Fin.sum_univ_one]
+    by_cases hi : i = a
+    · subst hi; simp [sub_eq_add_neg]
+    · simp [hi]
+  have hVU : det (c • (1 : Matrix (Fin 1) (Fin 1) (Polynomial R)) + V * U) = c - C (Z a a) * X := by
+    rw [Matrix.det_unique]
+    simp [U, V, Matrix.mul_apply]
+    ring
+  have hB := blockId m M S E1
+  have hW := waScaled m 1 U V c
+  rw [hUV] at hB
+  rw [pow_one] at hW
+  have hp : C (det M) ≠ 0 := by simpa using hM
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by have := a.2; omega⟩
+  have key : det (fromBlocks (M.map C) (S.map C) E1 (Mᵀ.map C)) * C (det M) ^ (3 * k + 3) =
+      C (det M) ^ (3 * k + 3) * (c - C (Z a a) * X) := by
+    have e1 : C (det M) ^ (3 * k + 3) = (C (det M) ^ (k + 1 - 1) * C (det M) ^ (k + 1) *
+        C (det M) ^ (k + 1 - 1)) * c := by simp only [c, C_mul]; rw [Nat.add_sub_cancel]; ring
+    rw [e1, ← mul_assoc, hB, mul_assoc, hW, hVU]
+    simp only [c, C_mul, Nat.add_sub_cancel]; ring
+  exact mul_left_cancel₀ (pow_ne_zero _ hp) (by rw [mul_comm] at key; exact key)
 
-noncomputable def single {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (a : Fin m) : Polynomial R :=
-  blockPoly M S (fun i j => i = a ∧ j = a)
+theorem zSymm {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) (hS : Sᵀ = S)
+    (a b : Fin m) : (adjugate M * S * (adjugate M)ᵀ) b a = (adjugate M * S * (adjugate M)ᵀ) a b := by
+  have h : (adjugate M * S * (adjugate M)ᵀ)ᵀ = adjugate M * S * (adjugate M)ᵀ := by
+    rw [transpose_mul, transpose_mul, transpose_transpose, hS, Matrix.mul_assoc]
+  exact congrFun (congrFun h a) b
 
-noncomputable def double {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) : Polynomial R :=
-  blockPoly M S (fun i j => (i = a ∧ j = b) ∨ (i = b ∧ j = a))
+/-- the rank-two block matrix determinant, in a domain with nonzero determinant -/
+theorem d2Dom {R : Type} [CommRing R] [IsDomain R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R)
+    (hS : Sᵀ = S) (a b : Fin m) (hab : a ≠ b) (hM : det M ≠ 0) :
+    det (fromBlocks (M.map C) (S.map C)
+      (Matrix.of (fun (i j : Fin m) =>
+        if (i = a ∧ j = b) ∨ (i = b ∧ j = a) then (X : Polynomial R) else 0))
+      (Mᵀ.map C)) * C (det M * det M) =
+      (C (det M * det M) - C ((adjugate M * S * (adjugate M)ᵀ) a b) * X) ^ 2 -
+        C ((adjugate M * S * (adjugate M)ᵀ) a a * (adjugate M * S * (adjugate M)ᵀ) b b) * X ^ 2 := by
+  have hZs := zSymm m M S hS a b
+  set Z := adjugate M * S * (adjugate M)ᵀ with hZ
+  set E2 : Matrix (Fin m) (Fin m) (Polynomial R) := Matrix.of (fun (i j : Fin m) =>
+        if (i = a ∧ j = b) ∨ (i = b ∧ j = a) then (X : Polynomial R) else 0)
+  set c : Polynomial R := C (det M * det M)
+  let U : Matrix (Fin m) (Fin 2) (Polynomial R) :=
+    Matrix.of fun i l => if (l = 0 ∧ i = a) ∨ (l = 1 ∧ i = b) then -X else 0
+  let V : Matrix (Fin 2) (Fin m) (Polynomial R) :=
+    Matrix.of fun l j => if l = 0 then C (Z b j) else C (Z a j)
+  have hba : b ≠ a := fun h => hab h.symm
+  have hUV : c • (1 : Matrix (Fin m) (Fin m) (Polynomial R)) - E2 * Z.map C =
+      c • 1 + U * V := by
+    refine Matrix.ext fun i j => ?_
+    simp only [E2, U, V, Matrix.sub_apply, Matrix.add_apply, Matrix.mul_apply, Matrix.of_apply,
+      Matrix.map_apply, Fin.sum_univ_two]
+    by_cases hi : i = a
+    · subst hi
+      simp [hab, sub_eq_add_neg, Finset.sum_ite_eq', ite_and, or_and_right]
+    · by_cases hj : i = b
+      · subst hj
+        simp [hi, hba, sub_eq_add_neg, Finset.sum_ite_eq', ite_and, or_and_right]
+      · simp [hi, hj, ite_and, or_and_right]
+  have hVU : det (c • (1 : Matrix (Fin 2) (Fin 2) (Polynomial R)) + V * U) =
+      (c - C (Z a b) * X) ^ 2 - C (Z a a * Z b b) * X ^ 2 := by
+    rw [Matrix.det_fin_two]
+    simp [U, V, Matrix.mul_apply, hab, hba, ite_and, or_and_right, Finset.sum_ite_eq',
+      Finset.sum_add_distrib, hZs]
+    ring
+  have hB := blockId m M S E2
+  have hW := waScaled m 2 U V c
+  rw [hUV] at hB
+  have hp : C (det M) ≠ 0 := by simpa using hM
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by have := a.2; omega⟩
+  have key : (det (fromBlocks (M.map C) (S.map C) E2 (Mᵀ.map C)) * c) * C (det M) ^ (3 * k + 3) =
+      C (det M) ^ (3 * k + 3) * ((c - C (Z a b) * X) ^ 2 - C (Z a a * Z b b) * X ^ 2) := by
+    have e1 : C (det M) ^ (3 * k + 3) * c = (C (det M) ^ (k + 1 - 1) * C (det M) ^ (k + 1) *
+        C (det M) ^ (k + 1 - 1)) * c ^ 2 := by simp only [c, C_mul, Nat.add_sub_cancel]; ring
+    rw [mul_assoc, mul_comm c, e1, ← mul_assoc, hB, mul_assoc, hW, hVU]
+    simp only [c, C_mul, Nat.add_sub_cancel]; ring
+  exact mul_left_cancel₀ (pow_ne_zero _ hp) (by rw [mul_comm] at key; exact key)
 
-lemma constMat_map {R T : Type*} [CommRing R] [CommRing T] {i j : Type*}
-    (f : R →+* T) (M : Matrix i j R) :
-    (constMat M).map (Polynomial.mapRingHom f) = constMat (M.map f) := by
-  ext a b
-  simp [constMat]
+abbrev Gen (m : ℕ) := MvPolynomial ((Fin m × Fin m) ⊕ (Fin m × Fin m)) ℤ
 
-lemma blockPoly_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (e : Fin m → Fin m → Prop)
-    [DecidableRel e] :
-    (blockPoly M S e).map f = blockPoly (M.map f) (S.map f) e := by
-  unfold blockPoly
-  change Polynomial.mapRingHom f (det _) = _
-  rw [RingHom.map_det, RingHom.mapMatrix_apply, Matrix.fromBlocks_map]
-  simp only [constMat_map]
-  congr 2
-  apply Matrix.ext
-  intro i j
-  by_cases h : e i j <;> simp [perturb, h]
+noncomputable def Mg (m : ℕ) : Matrix (Fin m) (Fin m) (Gen m) := Matrix.of fun i j => MvPolynomial.X (Sum.inl (i, j))
 
-lemma entries_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) :
-    (entries M S).map f = entries (M.map f) (S.map f) := by
-  have ha : M.adjugate.map f = (M.map f).adjugate := RingHom.map_adjugate f M
-  have hat : M.adjugateᵀ.map f = (M.map f).adjugateᵀ := congrArg Matrix.transpose ha
-  simp only [entries, Matrix.map_mul, ha, hat]
+noncomputable def Sg (m : ℕ) (sym : Bool) : Matrix (Fin m) (Fin m) (Gen m) :=
+  Matrix.of fun i j => MvPolynomial.X (Sum.inr (if sym = true ∧ j < i then (j, i) else (i, j)))
 
-lemma single_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a : Fin m) :
-    (single M S a).map f = single (M.map f) (S.map f) a :=
-  blockPoly_map f M S _
+noncomputable def phi {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) : Gen m →+* R :=
+  MvPolynomial.eval₂Hom (Int.castRingHom R) (Sum.elim (fun q => M q.1 q.2) (fun q => S q.1 q.2))
 
-lemma double_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) :
-    (double M S a b).map f = double (M.map f) (S.map f) a b :=
-  blockPoly_map f M S _
+theorem mapMg {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) :
+    (Mg m).map (phi m M S) = M := by
+  ext i j; simp [Mg, phi]
 
-lemma entries_apply_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) :
-    f (entries M S a b) = entries (M.map f) (S.map f) a b :=
-  congrArg (fun A => A a b) (entries_map f M S)
+theorem mapSgF {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) :
+    (Sg m false).map (phi m M S) = S := by
+  ext i j; simp [Sg, phi]
 
-noncomputable def linRhs {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (a : Fin m) : Polynomial R :=
-  C (M.det * M.det) - C (entries M S a a) * X
-
-noncomputable def quadRhs {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) : Polynomial R :=
-  C (M.det * M.det) - C (entries M S a b + entries M S b a) * X +
-    C ((double M S a b).coeff 2) * X ^ 2
-
-noncomputable def quadLeft {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) : R :=
-  (M.det * M.det) * (double M S a b).coeff 2
-
-noncomputable def quadRight {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) : R :=
-  entries M S a b * entries M S b a - entries M S a a * entries M S b b
-
-lemma linRhs_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a : Fin m) :
-    (linRhs M S a).map f = linRhs (M.map f) (S.map f) a := by
-  have hm : f M.det = (M.map f).det := RingHom.map_det f M
-  unfold linRhs
-  simp only [Polynomial.map_sub, Polynomial.map_mul, Polynomial.map_C, Polynomial.map_X,
-    map_mul]
-  rw [hm, entries_apply_map f M S a a]
-
-lemma double_coeff_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) :
-    f ((double M S a b).coeff 2) = (double (M.map f) (S.map f) a b).coeff 2 := by
-  rw [← Polynomial.coeff_map, double_map]
-
-lemma quadRhs_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) :
-    (quadRhs M S a b).map f = quadRhs (M.map f) (S.map f) a b := by
-  have hm : f M.det = (M.map f).det := RingHom.map_det f M
-  unfold quadRhs
-  simp only [Polynomial.map_add, Polynomial.map_sub, Polynomial.map_mul, Polynomial.map_C,
-    Polynomial.map_X, Polynomial.map_pow, map_mul, map_add]
-  rw [hm, entries_apply_map f M S a b, entries_apply_map f M S b a, double_coeff_map]
-
-lemma quadLeft_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) :
-    f (quadLeft M S a b) = quadLeft (M.map f) (S.map f) a b := by
-  have hm : f M.det = (M.map f).det := RingHom.map_det f M
-  simp [quadLeft, hm, double_coeff_map]
-
-lemma quadRight_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m) :
-    f (quadRight M S a b) = quadRight (M.map f) (S.map f) a b := by
-  simp [quadRight, entries_apply_map]
-
-abbrev UBase (m : ℕ) := MvPolynomial (Bool × (Fin m × Fin m)) ℤ
-
-noncomputable def generic (m : ℕ) (b : Bool) : Matrix (Fin m) (Fin m) (UBase m) :=
-  Matrix.of fun i j => MvPolynomial.X (b, (i,j))
-
-noncomputable def specialize {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) : UBase m →+* R :=
-  MvPolynomial.eval₂Hom (Int.castRingHom R) (fun p => (if p.1 then S else M) p.2.1 p.2.2)
-
-lemma map_generic {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (b : Bool) :
-    (generic m b).map (specialize M S) = if b then S else M := by
+theorem mapSgT {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) (hS : Sᵀ = S) :
+    (Sg m true).map (phi m M S) = S := by
   ext i j
-  simp [generic, specialize]
+  simp only [Sg, phi, Matrix.map_apply, Matrix.of_apply]
+  split_ifs with h
+  · simp only [MvPolynomial.coe_eval₂Hom, MvPolynomial.eval₂_X, Sum.elim_inr]
+    exact congrFun (congrFun hS i) j
+  · simp
 
-lemma generic_det_ne_zero (m : ℕ) : (generic m false).det ≠ 0 := by
-  intro h
-  let f := specialize (1 : Matrix (Fin m) (Fin m) ℤ) 0
-  have hg : f (generic m false).det = 1 := by
-    rw [RingHom.map_det, RingHom.mapMatrix_apply]
-    change ((generic m false).map (specialize (1 : Matrix (Fin m) (Fin m) ℤ) 0)).det = 1
-    rw [map_generic]
-    simp
-  rw [h, map_zero] at hg
-  exact zero_ne_one hg
+theorem SgT_symm (m : ℕ) : (Sg m true)ᵀ = Sg m true := by
+  ext i j
+  simp only [Sg, Matrix.transpose_apply, Matrix.of_apply, true_and]
+  rcases lt_trichotomy i j with h | h | h
+  · simp [h, not_lt.mpr h.le]
+  · subst h; simp
+  · simp [h, not_lt.mpr h.le]
 
-lemma all_formulae {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (a b : Fin m)
-    (hfield : ∀ (K : Type) [Field K] (N T : Matrix (Fin m) (Fin m) K),
-      N.det ≠ 0 →
-      single N T a = linRhs N T a ∧
-      (a ≠ b → double N T a b = quadRhs N T a b ∧
-        quadLeft N T a b = quadRight N T a b)) :
-    single M S a = linRhs M S a ∧
-      (a ≠ b → double M S a b = quadRhs M S a b ∧
-        quadLeft M S a b = quadRight M S a b) := by
-  let N := generic m false
-  let T := generic m true
-  let K := FractionRing (UBase m)
-  let f : UBase m →+* K := algebraMap _ _
-  let g := specialize M S
-  have hf : Function.Injective f := IsFractionRing.injective _ _
-  have hfp : Function.Injective (Polynomial.map f) := Polynomial.map_injective f hf
-  have hn : (N.map f).det ≠ 0 := by
-    have hm' : f N.det = (N.map f).det := RingHom.map_det f N
-    rw [← hm']
-    exact fun h => generic_det_ne_zero m (hf (h.trans (map_zero f).symm))
-  have hm : N.map g = M := map_generic M S false
-  have hs : T.map g = S := map_generic M S true
-  rcases hfield K (N.map f) (T.map f) hn with ⟨h1, h2⟩
-  have e1 : single N T a = linRhs N T a := hfp (by simpa only [single_map, linRhs_map] using h1)
-  refine ⟨?_, fun hab => ?_⟩
-  · simpa only [single_map, linRhs_map, hm, hs] using congrArg (Polynomial.map g) e1
-  · rcases h2 hab with ⟨h21, h22⟩
-    have e21 : double N T a b = quadRhs N T a b := hfp (by simpa only [double_map, quadRhs_map] using h21)
-    have e22 : quadLeft N T a b = quadRight N T a b := hf (by simpa only [quadLeft_map, quadRight_map] using h22)
-    exact ⟨by simpa only [double_map, quadRhs_map, hm, hs] using congrArg (Polynomial.map g) e21,
-      by simpa only [quadLeft_map, quadRight_map, hm, hs] using congrArg g e22⟩
+theorem detMg_ne (m : ℕ) : det (Mg m) ≠ 0 := by
+  set f : MvPolynomial (Fin m × Fin m) ℤ →+* Gen m :=
+    (MvPolynomial.rename (fun q : Fin m × Fin m => (Sum.inl q : (Fin m × Fin m) ⊕ (Fin m × Fin m)))).toRingHom
+  have h : Mg m = f.mapMatrix (mvPolynomialX (Fin m) (Fin m) ℤ) := by
+    ext i j; simp [Mg, mvPolynomialX, f]
+  rw [h, ← RingHom.map_det]
+  intro h0
+  apply det_mvPolynomialX_ne_zero (Fin m) ℤ
+  exact (MvPolynomial.rename_injective _ Sum.inl_injective) (by simpa [f] using h0)
 
-def selector {R : Type*} [CommRing R] {m k : ℕ} (s : Fin k → Fin m) :
-    Matrix (Fin k) (Fin m) R := Matrix.of fun i j => if j = s i then 1 else 0
-
-lemma selector_compress {R : Type*} [CommRing R] {m k : ℕ} (Z : Matrix (Fin m) (Fin m) R)
-    (s t : Fin k → Fin m) :
-    selector (R := R) s * Z * Matrix.transpose (selector (R := R) t) = Z.submatrix s t := by
-  have h : ∀ i j, (selector (R := R) s * Z) i j = Z (s i) j := by
-    intro i j
-    simp [Matrix.mul_apply, selector, ite_mul]
-  apply Matrix.ext
-  intro i j
-  rw [Matrix.mul_apply]
-  simp only [h]
-  simp [selector, mul_ite]
-
-lemma selector_product_one {R : Type*} [CommRing R] {m : ℕ} (a : Fin m) :
-    ((X : Polynomial R) • Matrix.transpose (selector (R := Polynomial R) (fun _ : Fin 1 => a))) *
-      selector (R := Polynomial R) (fun _ => a) =
-      Matrix.of (fun i j => if i = a ∧ j = a then X else 0) := by
-  apply Matrix.ext
-  intro i j
-  change (∑ _k : Fin 1, (X : Polynomial R) * (if i = a then 1 else 0) *
-    (if j = a then 1 else 0)) = if i = a ∧ j = a then X else 0
-  rw [Fin.sum_univ_one]
-  by_cases hi : i = a <;> by_cases hj : j = a <;> simp [hi, hj]
-
-lemma selector_product_two {R : Type*} [CommRing R] {m : ℕ} (a b : Fin m) (hab : a ≠ b) :
-    ((X : Polynomial R) • Matrix.transpose (selector (R := Polynomial R) ![b,a])) *
-      selector (R := Polynomial R) ![a,b] =
-      Matrix.of (fun i j => if (i = a ∧ j = b) ∨ (i = b ∧ j = a) then X else 0) := by
-  apply Matrix.ext
-  intro i j
-  simp only [Matrix.mul_apply, Matrix.smul_apply, Matrix.transpose_apply, selector,
-    Matrix.of_apply, Fin.sum_univ_two, smul_eq_mul, Matrix.cons_val_zero,
-    Matrix.cons_val_one]
-  by_cases hia : i = a <;> by_cases hib : i = b <;>
-    by_cases hja : j = a <;> by_cases hjb : j = b <;>
-    simp_all
-
-private theorem schurReduction {T n k : Type*} [CommRing T] [Fintype n] [DecidableEq n]
-    [Fintype k] [DecidableEq k] (M S : Matrix n n T) (U : Matrix n k T)
-    (V : Matrix k n T) (hp : IsUnit M.det) :
-    let Z := M.adjugate * S * M.adjugate.transpose
-    (Matrix.fromBlocks M S (U * V) M.transpose).det =
-      M.det ^ 2 * (1 - ((↑(hp.unit⁻¹) : T) ^ 2) • (V * Z * U)).det := by
-  dsimp only
-  let := M.invertibleOfIsUnitDet hp
-  have hpT := M.isUnit_det_transpose hp
-  have hfac : M.transpose - (U * V) * M⁻¹ * S =
-      M.transpose * (1 - (M.transpose⁻¹ * U) * (V * M⁻¹ * S)) := by
-    rw [Matrix.mul_sub, Matrix.mul_one]
-    simp only [Matrix.mul_assoc, Matrix.mul_nonsing_inv_cancel_left _ _ hpT]
-  have hscale : (V * M⁻¹ * S) * (M.transpose⁻¹ * U) =
-      ((↑(hp.unit⁻¹) : T) ^ 2) • (V * (M.adjugate * S * M.adjugate.transpose) * U) := by
-    simp only [← Matrix.transpose_nonsing_inv, M.nonsing_inv_apply hp, Matrix.transpose_smul,
-      Matrix.mul_assoc, Matrix.smul_mul, Matrix.mul_smul, smul_smul, pow_two]
-  rw [Matrix.det_fromBlocks₁₁, Matrix.invOf_eq_nonsing_inv, hfac, Matrix.det_mul,
-    Matrix.det_transpose, ← mul_assoc, ← pow_two, Matrix.det_one_sub_mul_comm, hscale]
-
-lemma lowRankPoly {K : Type*} [Field K] {m k : ℕ}
-    (M S : Matrix (Fin m) (Fin m) K) (hp : M.det ≠ 0)
-    (s t : Fin k → Fin m) (e : Fin m → Fin m → Prop) [DecidableRel e]
-    (he : ((X : Polynomial K) • Matrix.transpose (selector (R := Polynomial K) t)) *
-      selector (R := Polynomial K) s = perturb e) :
-    blockPoly M S e = C (M.det ^ 2) *
-      det (1 - (C (M.det⁻¹ ^ 2) * X) • (constMat (entries M S)).submatrix s t) := by
-  have hd : (constMat M).det = C M.det :=
-    (RingHom.map_det (Polynomial.C : K →+* Polynomial K) M).symm
-  have hpC : IsUnit (constMat M).det := by
-    rw [hd]
-    exact (isUnit_iff_ne_zero.mpr hp).map (Polynomial.C : K →+* Polynomial K)
-  have hu : (↑(hpC.unit⁻¹) : Polynomial K) = C M.det⁻¹ := by
-    apply mul_left_cancel₀ hpC.ne_zero
-    calc
-      (constMat M).det * ↑(hpC.unit⁻¹) = 1 := by
-        simpa only [hpC.unit_spec] using hpC.unit.mul_inv
-      _ = (constMat M).det * C M.det⁻¹ := by
-        rw [hd, ← map_mul, mul_inv_cancel₀ hp, map_one]
-  have hz : (constMat M).adjugate * constMat S * (constMat M).adjugateᵀ =
-      constMat (entries M S) := (entries_map (Polynomial.C : K →+* Polynomial K) M S).symm
-  unfold blockPoly
-  rw [← he]
-  change (fromBlocks (constMat M) (constMat S) _ (constMat M)ᵀ).det = _
-  rw [schurReduction (constMat M) (constMat S) _ _ hpC, hu, hd, hz,
-    Matrix.mul_smul, selector_compress, smul_smul]
-  simp only [map_pow]
-
-lemma fieldFormulae (K : Type) [Field K] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) K) (a b : Fin m) (hp : M.det ≠ 0) :
-    single M S a = linRhs M S a ∧
-      (a ≠ b → double M S a b = quadRhs M S a b ∧
-        quadLeft M S a b = quadRight M S a b) := by
-  let d := M.det ^ 2
-  let r := M.det⁻¹ ^ 2
-  let z := entries M S
-  have hdr : d * r = 1 := by
-    dsimp [d, r]
-    rw [← mul_pow, mul_inv_cancel₀ hp, one_pow]
-  have hdrC : C d * C r = (1 : Polynomial K) := by rw [← map_mul, hdr, map_one]
-  have hds : M.det * M.det = d := (pow_two _).symm
-  refine ⟨?_, fun hab => ?_⟩
-  · unfold single
-    rw [lowRankPoly M S hp (fun _ : Fin 1 => a) (fun _ : Fin 1 => a) _ (selector_product_one a),
-      Matrix.det_fin_one]
-    change C d * (1 - (C r * X) * C (z a a)) = linRhs M S a
-    calc
-      _ = C d - (C d * C r) * C (z a a) * X := by ring
-      _ = _ := by simp [hdrC, linRhs, hds, z]
-  · let c := r * quadRight M S a b
-    have hform : double M S a b =
-        C d - C (z a b + z b a) * X + C c * X ^ 2 := by
-      unfold double
-      rw [lowRankPoly M S hp ![a,b] ![b,a] _ (selector_product_two a b hab), Matrix.det_fin_two]
-      change C d * ((1 - (C r * X) * C (z a b)) * (1 - (C r * X) * C (z b a)) -
-        (0 - (C r * X) * C (z a a)) * (0 - (C r * X) * C (z b b))) = _
-      calc
-        _ = C d - (C d * C r) * (C (z a b) + C (z b a)) * X +
-            ((C d * C r) * C r) * (C (z a b) * C (z b a) - C (z a a) * C (z b b)) * X ^ 2 := by ring
-        _ = _ := by simp [hdrC, c, quadRight, z]
-    have hc : (double M S a b).coeff 2 = c := by
-      rw [hform]
-      simp [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-    refine ⟨?_, ?_⟩
-    · simpa only [quadRhs, hds, hc, z] using hform
-    · rw [quadLeft, hds, hc]
-      change d * (r * quadRight M S a b) = _
-      rw [← mul_assoc, hdr, one_mul]
-
-noncomputable def reversePoly {R : Type*} [CommRing R] {m : ℕ}
-    (A : Matrix (Fin m) (Fin m) R) : Polynomial R :=
-  det (1 - (X : Polynomial R) • constMat A)
-
-lemma reversePoly_map {R T : Type*} [CommRing R] [CommRing T] {m : ℕ}
-    (f : R →+* T) (A : Matrix (Fin m) (Fin m) R) :
-    reversePoly (A.map f) = (reversePoly A).map f := by
-  unfold reversePoly
-  change det _ = Polynomial.mapRingHom f (det _)
-  rw [RingHom.map_det, RingHom.mapMatrix_apply]
+theorem mapBlock {A B : Type} [CommRing A] [CommRing B] (φ : A →+* B) (m : ℕ)
+    (M S : Matrix (Fin m) (Fin m) A) (E : Matrix (Fin m) (Fin m) (Polynomial A)) :
+    Polynomial.map φ (det (fromBlocks (M.map C) (S.map C) E (Mᵀ.map C))) =
+      det (fromBlocks ((M.map φ).map C) ((S.map φ).map C) (E.map (Polynomial.map φ))
+        ((M.map φ)ᵀ.map C)) := by
+  rw [← Polynomial.coe_mapRingHom, RingHom.map_det]
   congr 1
-  ext i j
-  by_cases h : i = j <;>
-    simp [Matrix.smul_apply, h, constMat]
+  ext (i | i) (j | j) <;> simp
 
-lemma entries_symm {R : Type*} [CommRing R] {m : ℕ}
-    (M S : Matrix (Fin m) (Fin m) R) (hS : Sᵀ = S) (a b : Fin m) :
-    entries M S b a = entries M S a b := by
-  have h : (entries M S)ᵀ = entries M S := by
-    simp [entries, Matrix.transpose_mul, hS, Matrix.mul_assoc]
-  exact congrArg (fun A => A a b) h
+theorem mapZ {A B : Type} [CommRing A] [CommRing B] (φ : A →+* B) (m : ℕ)
+    (M S : Matrix (Fin m) (Fin m) A) (a b : Fin m) :
+    φ ((adjugate M * S * (adjugate M)ᵀ) a b) =
+      (adjugate (M.map φ) * S.map φ * (adjugate (M.map φ))ᵀ) a b := by
+  have hadj : (adjugate M).map φ = adjugate (M.map φ) := RingHom.map_adjugate φ M
+  have h : (adjugate M * S * (adjugate M)ᵀ).map φ =
+      adjugate (M.map φ) * S.map φ * (adjugate (M.map φ))ᵀ := by
+    rw [Matrix.map_mul, Matrix.map_mul, transpose_map, hadj]
+  rw [← h]; rfl
 
-private theorem squareNatDegree {R : Type} [CommRing R]
-    (hdom : ∀ x y : R, x * y = 0 → x = 0 ∨ y = 0) (q : Polynomial R) :
-    (q * q).natDegree = q.natDegree + q.natDegree := by
-  by_cases hq : q = 0
-  · simp [hq]
-  · apply natDegree_mul'
-    intro h
-    exact (hdom _ _ h).elim (leadingCoeff_ne_zero.mpr hq) (leadingCoeff_ne_zero.mpr hq)
+theorem detMap {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) :
+    phi m M S (det (Mg m)) = det M := by
+  have := RingHom.map_det (phi m M S) (Mg m)
+  rw [this, RingHom.mapMatrix_apply, mapMg]
 
-private theorem linearNatDegreeLe {R : Type} [CommRing R] (a b : R) :
-    (C a - C b * (X : Polynomial R)).natDegree ≤ 1 := by
-  refine (natDegree_sub_le _ _).trans (max_le (by simp) ?_)
-  simpa only [pow_one] using (natDegree_C_mul_X_pow_le b 1)
+theorem part2eq {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) (a : Fin m) :
+    det (fromBlocks (M.map C) (S.map C)
+      (Matrix.of (fun (i j : Fin m) => if i = a ∧ j = a then (X : Polynomial R) else 0))
+      (Mᵀ.map C)) =
+      C (det M * det M) - C ((adjugate M * S * (adjugate M)ᵀ) a a) * X := by
+  have g := congrArg (Polynomial.map (phi m M S)) (d1Dom m (Mg m) (Sg m false) a (detMg_ne m))
+  have hE : (Matrix.of (fun (i j : Fin m) => if i = a ∧ j = a then (X : Polynomial (Gen m)) else 0)).map
+      (Polynomial.map (phi m M S)) =
+      Matrix.of (fun (i j : Fin m) => if i = a ∧ j = a then (X : Polynomial R) else 0) := by
+    ext i j; simp [apply_ite]
+  have hZ : phi m M S ((adjugate (Mg m) * Sg m false * (adjugate (Mg m))ᵀ) a a) =
+      (adjugate M * S * (adjugate M)ᵀ) a a := by rw [mapZ, mapMg, mapSgF]
+  rw [mapBlock, mapMg, mapSgF, hE] at g
+  rw [g]
+  simp only [Polynomial.map_sub, Polynomial.map_mul, Polynomial.map_C, Polynomial.map_X, map_mul,
+    detMap, hZ]
 
-private theorem linear_not_square {R : Type} [CommRing R] (a b : R)
-    (hdom : ∀ x y : R, x * y = 0 → x = 0 ∨ y = 0) (hb : b ≠ 0) :
-    ¬ ∃ q : Polynomial R, C a - C b * X = q * q := by
-  rintro ⟨q, h⟩
-  have hd := linearNatDegreeLe a b
-  rw [h, squareNatDegree hdom] at hd
-  have hzero : (q * q).coeff 1 = 0 :=
-    coeff_eq_zero_of_natDegree_lt (by rw [squareNatDegree hdom]; omega)
-  rw [← h] at hzero
-  have : -b = 0 := by simpa [coeff_C, coeff_C_mul_X] using hzero
-  exact hb (neg_eq_zero.mp this)
+theorem coeffDom {R : Type} [CommRing R] [IsDomain R] (D : Polynomial R) (q z w : R) (hq : q ≠ 0)
+    (h : D * C q = (C q - C z * X) ^ 2 - C w * X ^ 2) :
+    D = C q - C (2 * z) * X + C (D.coeff 2) * X ^ 2 ∧ q * D.coeff 2 = z * z - w := by
+  have e : (C q - C z * X) ^ 2 - C w * X ^ 2 =
+      C (q * q) + C (-(q * z) - q * z) * X + C (z * z - w) * X ^ 2 := by
+    simp only [map_sub, map_neg, map_mul]; ring
+  rw [e] at h
+  have hc : ∀ n, D.coeff n * q = (C (q * q) + C (-(q * z) - q * z) * X + C (z * z - w) * X ^ 2).coeff n := by
+    intro n; rw [← h, coeff_mul_C]
+  have h0 : D.coeff 0 * q = q * q := by
+    rw [hc 0]; simp only [coeff_add, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]; norm_num
+  have h1 : D.coeff 1 * q = -(q * z) - q * z := by
+    rw [hc 1]; simp only [coeff_add, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]; norm_num
+  have h2 : D.coeff 2 * q = z * z - w := by
+    rw [hc 2]; simp only [coeff_add, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]; norm_num
+  have d0 : D.coeff 0 = q := mul_right_cancel₀ hq h0
+  have d1 : D.coeff 1 = -(2 * z) := mul_right_cancel₀ hq (by rw [h1]; ring)
+  refine ⟨?_, by rw [mul_comm, h2]⟩
+  ext n
+  rcases n with _ | _ | _ | n
+  · simp only [coeff_add, coeff_sub, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]; norm_num [d0]
+  · simp only [coeff_add, coeff_sub, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]; norm_num [d1]
+  · simp only [coeff_add, coeff_sub, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]; norm_num
+  · have h3 : D.coeff (n + 3) * q = 0 := by
+      rw [hc]; simp only [coeff_add, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]
+      rw [ite_eq_right_iff.mpr (by omega), ite_eq_right_iff.mpr (by omega), ite_eq_right_iff.mpr (by omega)]; simp
+    have : D.coeff (n + 3) = 0 := by
+      rcases mul_eq_zero.mp h3 with h' | h'
+      · exact h'
+      · exact absurd h' hq
+    rw [this]; simp only [coeff_add, coeff_sub, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow]
+    rw [ite_eq_right_iff.mpr (by omega), ite_eq_right_iff.mpr (by omega), ite_eq_right_iff.mpr (by omega)]; simp
 
-private theorem quadratic_not_square {R : Type} [CommRing R] (a b c : R)
-    (hdom : ∀ x y : R, x * y = 0 → x = 0 ∨ y = 0)
-    (hdisc : b * b - 4 * a * c ≠ 0) :
-    ¬ ∃ q : Polynomial R, C a - C b * X + C c * X ^ 2 = q * q := by
-  rintro ⟨q, h⟩
-  have hd : (C a - C b * X + C c * X ^ 2).natDegree ≤ 2 :=
-    natDegree_add_le_of_degree_le ((linearNatDegreeLe a b).trans (by decide))
-      (natDegree_C_mul_X_pow_le c 2)
-  rw [h, squareNatDegree hdom] at hd
-  have hq2 : q.coeff 2 = 0 := coeff_eq_zero_of_natDegree_lt (by omega)
-  have hsq2 : (q * q).coeff 2 = q.coeff 1 * q.coeff 1 := by
-    rw [coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk
-      (fun ij => q.coeff ij.1 * q.coeff ij.2)]
-    norm_num [Finset.sum_range_succ, hq2]
-  have h0 := congrArg (fun p : Polynomial R => p.coeff 0) h
-  have h1 := congrArg (fun p : Polynomial R => p.coeff 1) h
-  have h2 := congrArg (fun p : Polynomial R => p.coeff 2) h
-  simp only [coeff_add, coeff_sub, coeff_C, coeff_C_mul_X, coeff_C_mul_X_pow] at h0 h1 h2
-  norm_num [mul_coeff_one, hsq2] at h0 h1 h2
-  have hb : b = -(2 * q.coeff 0 * q.coeff 1) := by linear_combination -h1
-  apply hdisc
-  rw [h0, hb, h2]
-  ring
+theorem part3eq {R : Type} [CommRing R] (m : ℕ) (M S : Matrix (Fin m) (Fin m) R) (hS : Sᵀ = S)
+    (a b : Fin m) (hab : a ≠ b) (D2 : Polynomial R)
+    (hD2 : det (fromBlocks (M.map C) (S.map C)
+      (Matrix.of (fun (i j : Fin m) =>
+        if (i = a ∧ j = b) ∨ (i = b ∧ j = a) then (X : Polynomial R) else 0))
+      (Mᵀ.map C)) = D2) :
+    D2 = C (det M * det M) - C (2 * (adjugate M * S * (adjugate M)ᵀ) a b) * X + C (D2.coeff 2) * X ^ 2 ∧
+      det M * det M * D2.coeff 2 = (adjugate M * S * (adjugate M)ᵀ) a b * (adjugate M * S * (adjugate M)ᵀ) a b -
+        (adjugate M * S * (adjugate M)ᵀ) a a * (adjugate M * S * (adjugate M)ᵀ) b b := by
+  have hg := d2Dom m (Mg m) (Sg m true) (SgT_symm m) a b hab (detMg_ne m)
+  have hp : det (Mg m) * det (Mg m) ≠ 0 := mul_ne_zero (detMg_ne m) (detMg_ne m)
+  set φ := phi m M S
+  have hD : Polynomial.map φ (det (fromBlocks ((Mg m).map C) ((Sg m true).map C)
+      (Matrix.of (fun (i j : Fin m) =>
+        if (i = a ∧ j = b) ∨ (i = b ∧ j = a) then (X : Polynomial (Gen m)) else 0))
+      ((Mg m)ᵀ.map C))) = D2 := by
+    rw [mapBlock, mapMg, mapSgT m M S hS, ← hD2]
+    congr 2
+    ext i j; simp [apply_ite]
+  have hdet : φ (det (Mg m)) = det M := detMap m M S
+  have hZ : ∀ i j, φ ((adjugate (Mg m) * Sg m true * (adjugate (Mg m))ᵀ) i j) =
+      (adjugate M * S * (adjugate M)ᵀ) i j := by
+    intro i j; rw [mapZ, mapMg, mapSgT m M S hS]
+  generalize det (fromBlocks ((Mg m).map C) ((Sg m true).map C)
+      (Matrix.of (fun (i j : Fin m) =>
+        if (i = a ∧ j = b) ∨ (i = b ∧ j = a) then (X : Polynomial (Gen m)) else 0))
+      ((Mg m)ᵀ.map C)) = Dg at hg hD
+  obtain ⟨g1, g2⟩ := coeffDom _ _ _ _ hp hg
+  have hc2 : φ (Dg.coeff 2) = D2.coeff 2 := by rw [← hD, Polynomial.coeff_map]
+  generalize adjugate (Mg m) * Sg m true * (adjugate (Mg m))ᵀ = Zg at g1 g2 hZ
+  generalize adjugate M * S * (adjugate M)ᵀ = Z at hZ ⊢
+  generalize det (Mg m) = pg at g1 g2 hdet
+  constructor
+  · have := congrArg (Polynomial.map φ) g1
+    rw [hD] at this
+    conv_lhs => rw [this]
+    simp only [Polynomial.map_sub, Polynomial.map_add, Polynomial.map_mul, Polynomial.map_C,
+      Polynomial.map_X, Polynomial.map_pow, map_mul, map_ofNat, Polynomial.map_ofNat, hZ, hc2, hdet]
+  · have := congrArg φ g2
+    simpa only [map_mul, map_sub, hZ, hc2, hdet] using this
 
-end PEqualNP.Outside.L_lib_7372_aux
+end PEqualNP.Outside.L_lib_7372
 
-open PEqualNP.Outside.L_lib_7372_aux
-
-theorem PEqualNP.Outside.L_lib_7372 :
-(∀ (R S : Type) [CommRing R] [CommRing S] (f : RingHom R S) (n : ℕ)
+theorem PEqualNP.Outside.L_lib_7372 : (∀ (R S : Type) [CommRing R] [CommRing S] (f : RingHom R S) (n : ℕ)
     (A : Matrix (Fin n) (Fin n) R),
   let Af : Matrix (Fin n) (Fin n) S := Matrix.map A (fun x => f x)
   let revR : Polynomial R :=
@@ -446,55 +384,72 @@ theorem PEqualNP.Outside.L_lib_7372 :
       (2 : R) ≠ (0 : R) → Z a a ≠ (0 : R) → Z b b ≠ (0 : R) →
       ¬ ∃ q : Polynomial R, D2 = q * q)) := by
   refine ⟨?_, ?_, ?_⟩
-  · intro R S _ _ f n A
-    dsimp only
-    have hA := Matrix.charpoly_map A f
-    have hrev := reversePoly_map f A
-    refine ⟨hA, hrev, ?_, ?_⟩
+  · intro R S _ _ f n A Af revR revS
+    have h1 : Matrix.charpoly Af = Polynomial.map f (Matrix.charpoly A) := Matrix.charpoly_map A f
+    have h2 : revS = Polynomial.map f revR := by
+      simp only [revS, revR, Af]
+      rw [← Polynomial.coe_mapRingHom, RingHom.map_det]
+      congr 1
+      refine Matrix.ext fun i j => ?_
+      simp [Matrix.one_apply, apply_ite]
+    refine ⟨h1, h2, ?_, ?_⟩
     · rintro ⟨p, hp⟩
-      exact ⟨p.map f, by rw [hA, hp, Polynomial.map_mul]⟩
-    · change (∃ p, reversePoly A = p * p) → ∃ q, reversePoly (A.map f) = q * q
-      rintro ⟨p, hp⟩
-      exact ⟨p.map f, by rw [hrev, hp, Polynomial.map_mul]⟩
-  · intro R _ m M S a
-    dsimp only
-    have hform := (all_formulae M S a a (fun K _ N T hN => fieldFormulae K N T a a hN)).1
-    refine ⟨hform, ?_⟩
-    intro hdom ha
-    change ¬ ∃ q, single M S a = q * q
-    rw [hform]
-    exact linear_not_square (M.det * M.det) (entries M S a a) hdom ha
-  · intro R _ m M S hS a b hab
-    dsimp only
-    let z := entries M S
-    let d := M.det * M.det
-    let c := (double M S a b).coeff 2
-    have hz : z b a = z a b := entries_symm M S hS a b
-    have hsum : entries M S a b + entries M S b a = (2 : R) * z a b := by
-      change z a b + z b a = (2 : R) * z a b
-      rw [hz, two_mul]
-    obtain ⟨hform, hcoeff⟩ :=
-      (all_formulae M S a b (fun K _ N T hN => fieldFormulae K N T a b hN)).2 hab
-    have hform' : double M S a b = Polynomial.C d - Polynomial.C ((2 : R) * z a b) *
-        Polynomial.X + Polynomial.C c * Polynomial.X ^ 2 := by
-      simpa only [quadRhs, hsum] using hform
-    have hcoeff' : d * c = z a b * z a b - z a a * z b b := by
-      change d * c = z a b * z b a - z a a * z b b at hcoeff
-      rwa [hz] at hcoeff
-    have hdisc : ((2 : R) * z a b) * ((2 : R) * z a b) - (4 : R) * d * c =
-        (4 : R) * z a a * z b b := by
-      linear_combination -4 * hcoeff'
-    refine ⟨hform', hcoeff', hdisc, ?_⟩
-    intro hdom h2 ha hb
-    have hfour : (4 : R) ≠ 0 := by
-      intro h4
-      have h22 : (2 : R) * (2 : R) = 0 := by calc
-        _ = 4 := by norm_num
-        _ = _ := h4
-      exact (hdom 2 2 h22).elim h2 h2
-    have hprod : (4 : R) * z a a * z b b ≠ 0 := by
-      intro hp
-      exact (hdom _ _ hp).elim (fun h => (hdom _ _ h).elim hfour ha) hb
-    change ¬ ∃ q, double M S a b = q * q
-    rw [hform']
-    exact quadratic_not_square d ((2 : R) * z a b) c hdom (fun h => hprod (hdisc.symm.trans h))
+      exact ⟨p.map f, by rw [h1, hp, Polynomial.map_mul]⟩
+    · rintro ⟨p, hp⟩
+      exact ⟨p.map f, by rw [h2, hp, Polynomial.map_mul]⟩
+  · intro R _ m M S a p0 Z E1 D1
+    have hD : D1 = Polynomial.C (p0 * p0) - Polynomial.C (Z a a) * Polynomial.X :=
+      PEqualNP.Outside.L_lib_7372.part2eq m M S a
+    refine ⟨hD, ?_⟩
+    rintro hdom hZ ⟨q, hq⟩
+    haveI : NoZeroDivisors R := ⟨fun h => hdom _ _ h⟩
+    haveI : Nontrivial R := ⟨⟨_, _, hZ⟩⟩
+    have hlin : D1 = Polynomial.C (-(Z a a)) * Polynomial.X + Polynomial.C (p0 * p0) := by
+      rw [hD, Polynomial.C_neg]; ring
+    have hdeg : D1.natDegree = 1 := by rw [hlin]; exact Polynomial.natDegree_linear (neg_ne_zero.mpr hZ)
+    have hq0 : q ≠ 0 := by
+      rintro rfl
+      rw [mul_zero] at hq
+      rw [hq] at hdeg
+      simp at hdeg
+    rw [hq, Polynomial.natDegree_mul hq0 hq0] at hdeg
+    omega
+  · intro R _ m M S hS a b hab p0 Z E2 D2
+    obtain ⟨e1, e2⟩ := PEqualNP.Outside.L_lib_7372.part3eq m M S hS a b hab D2 rfl
+    refine ⟨e1, e2, by linear_combination (-4 : R) * e2, ?_⟩
+    rintro hdom h2 hZa hZb ⟨q, hq⟩
+    haveI : NoZeroDivisors R := ⟨fun h => hdom _ _ h⟩
+    haveI : Nontrivial R := ⟨⟨_, _, h2⟩⟩
+    set c2 := D2.coeff 2 with hc2
+    have hquad : D2 = Polynomial.C c2 * Polynomial.X ^ 2 + Polynomial.C (-(2 * Z a b)) * Polynomial.X +
+        Polynomial.C (p0 * p0) := by
+      conv_lhs => rw [e1]
+      rw [Polynomial.C_neg]; ring
+    have hle : q.natDegree ≤ 1 := by
+      by_cases hq0 : q = 0
+      · simp [hq0]
+      · have h3 : D2.natDegree ≤ 2 := by rw [hquad]; exact Polynomial.natDegree_quadratic_le
+        rw [hq, Polynomial.natDegree_mul hq0 hq0] at h3
+        omega
+    set s := q.coeff 0
+    set t := q.coeff 1
+    have hqf : q = Polynomial.C t * Polynomial.X + Polynomial.C s := Polynomial.eq_X_add_C_of_natDegree_le_one hle
+    have L : Polynomial.C c2 * Polynomial.X ^ 2 + Polynomial.C (-(2 * Z a b)) * Polynomial.X +
+        Polynomial.C (p0 * p0) =
+        Polynomial.C (t * t) * Polynomial.X ^ 2 + Polynomial.C (t * s + t * s) * Polynomial.X +
+          Polynomial.C (s * s) := by
+      rw [← hquad, hq, hqf]
+      simp only [map_add, map_mul]
+      ring
+    have k0 : p0 * p0 = s * s := by
+      have := congrArg (fun r : Polynomial R => r.coeff 0) L
+      simpa [Polynomial.coeff_C, Polynomial.coeff_C_mul_X, Polynomial.coeff_C_mul_X_pow, mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow] using this
+    have k1 : -(2 * Z a b) = t * s + t * s := by
+      have := congrArg (fun r : Polynomial R => r.coeff 1) L
+      simpa [Polynomial.coeff_C, Polynomial.coeff_C_mul_X, Polynomial.coeff_C_mul_X_pow, mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow] using this
+    have k2 : c2 = t * t := by
+      have := congrArg (fun r : Polynomial R => r.coeff 2) L
+      simpa [Polynomial.coeff_C, Polynomial.coeff_C_mul_X, Polynomial.coeff_C_mul_X_pow, mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow] using this
+    have hzero : (2 : R) * 2 * (Z a a * Z b b) = 0 := by
+      linear_combination 4 * e2 + (-4 * c2) * k0 + (-4 * s * s) * k2 + (-2 * Z a b + 2 * t * s) * k1
+    exact mul_ne_zero (mul_ne_zero h2 h2) (mul_ne_zero hZa hZb) hzero
